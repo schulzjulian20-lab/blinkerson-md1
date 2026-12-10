@@ -1031,7 +1031,7 @@
         <div class="media-panel active" id="panel-0">
           <div class="kit-col focused" id="kitCol-0" onclick="if(mediaStep!==0)setMediaStep(0)">
             <div class="photo-frame kit-card focused" id="kitCard-0">
-              <model-viewer id="mv-0" src="media/kit-lights.glb" poster="media/kit-lights-poster.jpg" camera-controls interaction-prompt="none" camera-orbit="0deg 58deg 105%" interpolation-decay="140" shadow-intensity="0.85" exposure="1.05"></model-viewer>
+              <model-viewer id="mv-0" data-src="media/kit-lights.glb" poster="media/kit-lights-poster.jpg" loading="lazy" camera-controls interaction-prompt="none" camera-orbit="0deg 58deg 105%" interpolation-decay="140" shadow-intensity="0.85" exposure="1.05"></model-viewer>
               <div class="tour-pill"><span class="tour-dot"></span>360° Tour · 1/3</div>
               <div class="tag-pill">360° 3D · Blinkers &amp; Thumb Remote</div>
             </div>
@@ -1042,7 +1042,7 @@
           </div>
           <div class="kit-col" id="kitCol-1" onclick="if(mediaStep!==1)setMediaStep(1)">
             <div class="photo-frame kit-card" id="kitCard-1">
-              <model-viewer id="mv-1" src="media/kit-mounts.glb" poster="media/kit-mounts-poster.jpg" camera-controls interaction-prompt="none" camera-orbit="0deg 58deg 105%" interpolation-decay="140" shadow-intensity="0.85" exposure="1.05"></model-viewer>
+              <model-viewer id="mv-1" data-src="media/kit-mounts.glb" poster="media/kit-mounts-poster.jpg" loading="lazy" camera-controls interaction-prompt="none" camera-orbit="0deg 58deg 105%" interpolation-decay="140" shadow-intensity="0.85" exposure="1.05"></model-viewer>
               <div class="tour-pill"><span class="tour-dot"></span>360° Tour · 2/3</div>
               <div class="tag-pill">360° 3D · Included Mounts &amp; Straps</div>
             </div>
@@ -1053,7 +1053,7 @@
           </div>
           <div class="kit-col" id="kitCol-2" onclick="if(mediaStep!==2)setMediaStep(2)">
             <div class="photo-frame kit-card" id="kitCard-2">
-              <model-viewer id="mv-2" src="media/kit-bars.glb" poster="media/kit-bars-poster.jpg" camera-controls interaction-prompt="none" camera-orbit="0deg 58deg 108%" interpolation-decay="140" shadow-intensity="0.85" exposure="1.05"></model-viewer>
+              <model-viewer id="mv-2" data-src="media/kit-bars.glb" poster="media/kit-bars-poster.jpg" loading="lazy" camera-controls interaction-prompt="none" camera-orbit="0deg 58deg 108%" interpolation-decay="140" shadow-intensity="0.85" exposure="1.05"></model-viewer>
               <div class="tour-pill"><span class="tour-dot"></span>360° Tour · 3/3</div>
               <div class="tag-pill real">360° 3D · Extra Extender Bars (Redesigning)</div>
             </div>
@@ -1067,7 +1067,7 @@
         <!-- Step 3: Single Clean Live Demo Video (Cinema Expand + Sound Autoplay) -->
         <div class="media-panel" id="panel-1" style="grid-template-columns: 1fr;">
           <div class="photo-frame">
-            <video id="demoVideo" src="media/demo2.mp4" controls playsinline loop></video>
+            <video id="demoVideo" src="media/demo2.mp4" preload="none" controls playsinline loop></video>
             <button class="demo-exit-hint" onclick="setMediaStep(4)">Next: Outdoor Photos →</button>
             <div class="tag-pill real">LIVE DEMO · Real Dutch Bike Test (Sound On)</div>
           </div>
@@ -1766,7 +1766,22 @@
     }
 
     // Spotlight & Automated Camera Tour for the 3D models (Steps 0-2)
+    // Keep at most 1 WebGL model-viewer loaded at once so iOS Safari / mobile browsers never OOM-crash
     const activeKitIdx = mediaStep <= 2 ? mediaStep : -1;
+    function syncModelViewers(activeIdx) {
+      mvIds.forEach((id, k) => {
+        const mv = document.getElementById(id);
+        if (!mv) return;
+        if (k === activeIdx && idx === SLIDE_MEDIA_IDX) {
+          if (mv.getAttribute('src') !== mv.dataset.src) {
+            mv.setAttribute('src', mv.dataset.src);
+          }
+        } else if (mv.hasAttribute('src')) {
+          mv.removeAttribute('src');
+        }
+      });
+    }
+    syncModelViewers(activeKitIdx);
     for (let k = 0; k < 3; k++) {
       const card = document.getElementById('kitCard-' + k);
       if (card) card.classList.toggle('focused', k === activeKitIdx);
@@ -1818,6 +1833,10 @@
       const vid = document.getElementById('demoVideo');
       if (vid) vid.pause();
       stopCameraTour(true);
+      mvIds.forEach(id => {
+        const mv = document.getElementById(id);
+        if (mv && mv.hasAttribute('src')) mv.removeAttribute('src');
+      });
     }
     if (idx === SLIDE_MEDIA_IDX && prevIdx !== SLIDE_MEDIA_IDX) {
       setMediaStep(enteringFrom === 'back' ? MEDIA_COUNT - 1 : 0);
@@ -1898,6 +1917,24 @@
       el.textContent = prefix + target.toFixed(decimals) + suffix;
     });
   });
+  // Touch swipe support for mobile/tablet viewing (ignore drags inside 3D viewer)
+  let touchStartX = null, touchStartY = null, touchInModel = false;
+  window.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) return;
+    touchInModel = !!(e.target && e.target.closest && e.target.closest('model-viewer'));
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+  }, { passive: true });
+  window.addEventListener('touchend', e => {
+    if (touchInModel || touchStartX === null || !e.changedTouches.length) return;
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    const dy = e.changedTouches[0].clientY - touchStartY;
+    touchStartX = null;
+    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      if (dx < 0) nextSlide();
+      else prevSlide();
+    }
+  }, { passive: true });
   window.addEventListener('resize', scaleDeck);
   showSlide(0, 'forward');
 </script>
